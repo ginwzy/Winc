@@ -14,6 +14,20 @@ impl App {
     /// 在窗口创建、大小改变（含最大化、贴靠与全屏的切换）和窗口装饰改变时调用。
     pub(in crate::app) fn sync_window_corners(&mut self) {
         self.window.corner_radii = match &self.window.handle {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Some(window) if let Some(corners) = &mut self.window.x11_corners => {
+                let radius =
+                    if self.window.controls && !self.window.fullscreen && !window.is_maximized() {
+                        ISLAND_MARGIN + RADIUS_ISLAND
+                    } else {
+                        0.0
+                    };
+                if corners.sync(window, radius) {
+                    [radius; 4]
+                } else {
+                    [0.0; 4]
+                }
+            }
             Some(_) if self.window.fullscreen => [0.0; 4],
             #[cfg(windows)]
             Some(window) => {

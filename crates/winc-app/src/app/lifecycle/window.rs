@@ -876,7 +876,33 @@ impl App {
     /// 返回是否画成。
     pub(in crate::app) fn draw_scrolled(&mut self, renderer: &mut FrameRenderer) -> bool {
         let scrolled = self.begin_scroll_frame();
-        let drawn = renderer.draw(|frame| view::draw(self, frame));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let radius = self.window.corner_radii[0] / self.zoom();
+        // cpui-render 的透明模式跳过壁纸层。显示壁纸时保留不透明绘制，由 X11 裁切外形。
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if self.window.x11_corners.is_some() {
+            let transparent = radius > 0.0 && renderer.wallpaper().is_none();
+            renderer.set_transparent(transparent);
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let rounded = radius > 0.0 && renderer.is_transparent();
+        let drawn = renderer.draw(|frame| {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if rounded {
+                let bounds = frame.bounds();
+                return frame.within_rounded(
+                    bounds,
+                    radius,
+                    (0, 0),
+                    (0, 0, i32::MAX, i32::MAX),
+                    |frame| {
+                        frame.rect(bounds, self.palette.frame_bg);
+                        view::draw(self, frame);
+                    },
+                );
+            }
+            view::draw(self, frame);
+        });
         self.end_scroll_frame(scrolled);
         drawn
     }
@@ -1145,6 +1171,8 @@ pub struct WindowState {
     ///
     /// 由 `App::sync_window_corners` 更新；没有圆角或无法读取时为 0。
     pub(in crate::app) corner_radii: [f32; 4],
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub(in crate::app) x11_corners: Option<crate::x11::Corners>,
     /// 系统是否支持窗口圆角（见 `crate::windows::request_round_corners`），窗口创建时确定。
     #[cfg(windows)]
     pub(in crate::app) corners_supported: bool,
@@ -1172,6 +1200,8 @@ impl Default for WindowState {
             fullscreen: false,
             always_on_top: false,
             corner_radii: [0.0; 4],
+            #[cfg(all(unix, not(target_os = "macos")))]
+            x11_corners: None,
             #[cfg(windows)]
             corners_supported: false,
         }
