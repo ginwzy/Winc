@@ -1,4 +1,5 @@
-//! 窗口圆角：读取系统窗口四角的圆角，并据此确定贴近窗口四角的卡片的圆角。
+//! 窗口圆角：读取系统窗口四角的圆角（X11 上由应用自己裁出），并据此确定贴近窗口四角的卡片的
+//! 圆角。
 
 use super::*;
 
@@ -9,19 +10,23 @@ use super::*;
 const MIN_CONCENTRIC: f32 = 0.5;
 
 impl App {
-    /// 按系统窗口更新 `WindowState::corner_radii`；全屏时窗口没有圆角。
+    /// 按系统窗口更新 `WindowState::corner_radii`；全屏时窗口没有圆角。X11 上同时设置窗口的
+    /// 圆角外形。
     ///
-    /// 在窗口创建、大小改变（含最大化、贴靠与全屏的切换）和窗口装饰改变时调用。
+    /// 在窗口创建、大小改变（含最大化、贴靠与全屏的切换）、窗口装饰改变和界面缩放改变时调用。
     pub(in crate::app) fn sync_window_corners(&mut self) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let zoom = self.zoom();
         self.window.corner_radii = match &self.window.handle {
             #[cfg(all(unix, not(target_os = "macos")))]
             Some(window) if let Some(corners) = &mut self.window.x11_corners => {
-                let radius =
-                    if self.window.controls && !self.window.fullscreen && !window.is_maximized() {
-                        ISLAND_MARGIN + RADIUS_ISLAND
-                    } else {
-                        0.0
-                    };
+                // 系统不规定圆角，取与贴角卡片同心的半径：卡片外边距加卡片圆角，按界面缩放换算
+                // 为系统逻辑像素。最大化与全屏由 `Corners::sync` 判断。
+                let radius = if self.window.controls && !self.window.fullscreen {
+                    (ISLAND_MARGIN + RADIUS_ISLAND) * zoom
+                } else {
+                    0.0
+                };
                 if corners.sync(window, radius) {
                     [radius; 4]
                 } else {

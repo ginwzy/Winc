@@ -876,32 +876,29 @@ impl App {
     /// 返回是否画成。
     pub(in crate::app) fn draw_scrolled(&mut self, renderer: &mut FrameRenderer) -> bool {
         let scrolled = self.begin_scroll_frame();
+        // X11 上窗口带圆角时帧保留透明度，圆角之外透明（见 `crate::x11::Corners`）。透明的帧不
+        // 显示壁纸，显示壁纸时仍不透明地绘制，只由窗口外形裁出圆角。
         #[cfg(all(unix, not(target_os = "macos")))]
-        let radius = self.window.corner_radii[0] / self.zoom();
-        // cpui-render 的透明模式跳过壁纸层。显示壁纸时保留不透明绘制，由 X11 裁切外形。
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if self.window.x11_corners.is_some() {
-            let transparent = radius > 0.0 && renderer.wallpaper().is_none();
+        let rounded = self.window.x11_corners.is_some() && {
+            let transparent = self.window.corner_radii[0] > 0.0 && renderer.wallpaper().is_none();
             renderer.set_transparent(transparent);
-        }
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let rounded = radius > 0.0 && renderer.is_transparent();
+            renderer.is_transparent()
+        };
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        let rounded = false;
+        let radius = self.window.corner_radii[0] / self.zoom();
         let drawn = renderer.draw(|frame| {
-            #[cfg(all(unix, not(target_os = "macos")))]
-            if rounded {
-                let bounds = frame.bounds();
-                return frame.within_rounded(
-                    bounds,
-                    radius,
-                    (0, 0),
-                    (0, 0, i32::MAX, i32::MAX),
-                    |frame| {
-                        frame.rect(bounds, self.palette.frame_bg);
-                        view::draw(self, frame);
-                    },
-                );
+            if !rounded {
+                return view::draw(self, frame);
             }
-            view::draw(self, frame);
+            let bounds = frame.bounds();
+            let clip = (0, 0, i32::MAX, i32::MAX);
+            frame.within_rounded(bounds, radius, (0, 0), clip, |frame| {
+                // 透明的帧没有背景，窗口底色需要自己铺。此时渲染器不预先填充底层，
+                // `Frame::base` 只铺各块底色、不清空画布，因此可以先于它绘制。
+                frame.rect(bounds, self.palette.frame_bg);
+                view::draw(self, frame);
+            });
         });
         self.end_scroll_frame(scrolled);
         drawn
@@ -1168,9 +1165,11 @@ pub struct WindowState {
     /// 窗口是否置顶（见 `App::toggle_always_on_top`）。
     always_on_top: bool,
     /// 系统窗口四角的圆角半径（系统逻辑像素，不含界面缩放；顺序为左上、右上、右下、左下）。
+    /// X11 上为应用裁出的圆角。
     ///
     /// 由 `App::sync_window_corners` 更新；没有圆角或无法读取时为 0。
     pub(in crate::app) corner_radii: [f32; 4],
+    /// X11 上由应用裁出的窗口圆角；没有合成器或不是 X11 时为 `None`，窗口创建时确定。
     #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::app) x11_corners: Option<crate::x11::Corners>,
     /// 系统是否支持窗口圆角（见 `crate::windows::request_round_corners`），窗口创建时确定。

@@ -27,6 +27,8 @@ impl App {
     /// 回有效范围。
     pub(in crate::app) fn apply_zoom(&mut self) {
         self.sync_zoom();
+        // X11 上应用裁出的窗口圆角随界面缩放变化。
+        self.sync_window_corners();
         self.place_traffic_lights();
         self.relayout();
         self.clamp_scroll();

@@ -57,7 +57,8 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # X11 上拖文件进来时查询鼠标位置（`XQueryPointer`，见 x11.rs）；winit 已引入，不增加依赖。
 x11-dl = "2.21"
-x11rb = { version = "0.13", features = ["render", "shape"] }
+# X11 上用 SHAPE 扩展把窗口裁成圆角（见 x11.rs）；winit 已引入，只多启用 `shape`。
+x11rb = { version = "0.13", features = ["shape"] }
 # 解码窗口图标 `winc.ico` 里的 256 像素 PNG（见 `lifecycle/window_icon.rs`）；已是工作区依赖。
 png.workspace = true
 # Wayland 会话：通过 data-control 协议（ext 或 wlr）直接读写 Wayland 剪贴板。不开时 arboard 只走

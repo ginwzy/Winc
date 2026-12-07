@@ -88,12 +88,10 @@ impl ApplicationHandler<UserEvent> for App {
             use winit::platform::wayland::WindowAttributesExtWayland;
             use winit::platform::x11::ActiveEventLoopExtX11;
             attributes = attributes.with_name("winc", "winc");
+            // X11 上窗口的圆角由应用裁出（见 `crate::x11::Corners`），需要带 alpha 的 visual。
             if event_loop.is_x11() {
-                use winit::platform::x11::WindowAttributesExtX11;
                 self.window.x11_corners = crate::x11::Corners::connect();
-                if let Some(corners) = &self.window.x11_corners {
-                    attributes = attributes.with_x11_visual(corners.visual);
-                }
+                attributes = attributes.with_transparent(self.window.x11_corners.is_some());
             }
             // X11 的停靠栏找不到桌面项（AppImage 不安装桌面项）时显示窗口自身的图标。Wayland 上
             // 图标只由桌面项按 app_id 提供，不设置，也就不必解码。
